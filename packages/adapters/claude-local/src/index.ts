@@ -36,6 +36,7 @@ Adapter: claude_local
 
 Core fields:
 - cwd (string, optional): default absolute working directory fallback for the agent process (created if missing when possible)
+- claudeConfigDir (string, optional): absolute path injected as CLAUDE_CONFIG_DIR for the spawned claude process. Used to assign agents to a specific Claude.ai login pool (e.g. pool-a / pool-b — see CMP-409 plan §3). Spawn fails fast with ADAPTER_CONFIG_INVALID if the path is missing, unreadable, or not a directory.
 - instructionsFilePath (string, optional): absolute path to a markdown instructions file injected at runtime
 - model (string, optional): Claude model id
 - effort (string, optional): reasoning effort passed via --effort (low|medium|high)

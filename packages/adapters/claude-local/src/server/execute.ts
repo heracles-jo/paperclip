@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AdapterExecutionContext, AdapterExecutionResult } from "@paperclipai/adapter-utils";
@@ -119,6 +120,82 @@ function buildLoginResult(input: {
 function hasNonEmptyEnvValue(env: Record<string, string>, key: string): boolean {
   const raw = env[key];
   return typeof raw === "string" && raw.trim().length > 0;
+}
+
+export class AdapterConfigInvalidError extends Error {
+  readonly code = "ADAPTER_CONFIG_INVALID";
+  readonly field: string;
+  readonly reason: string;
+  readonly value: string;
+
+  constructor(input: { field: string; reason: string; value: string }) {
+    super(`ADAPTER_CONFIG_INVALID: ${input.field} ${input.reason} at ${input.value}`);
+    this.field = input.field;
+    this.reason = input.reason;
+    this.value = input.value;
+    this.name = "AdapterConfigInvalidError";
+  }
+}
+
+export async function applyClaudeConfigDirOverride(
+  env: Record<string, string>,
+  config: Record<string, unknown>,
+): Promise<void> {
+  const override = asString(config.claudeConfigDir, "").trim();
+  if (override.length === 0) return;
+  await assertClaudeConfigDirValid(override);
+  env.CLAUDE_CONFIG_DIR = override;
+}
+
+export async function assertClaudeConfigDirValid(value: string): Promise<void> {
+  if (!path.isAbsolute(value)) {
+    throw new AdapterConfigInvalidError({
+      field: "claudeConfigDir",
+      reason: "must be an absolute path",
+      value,
+    });
+  }
+  let stat: import("node:fs").Stats;
+  try {
+    stat = await fs.stat(value);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "ENOENT") {
+      throw new AdapterConfigInvalidError({
+        field: "claudeConfigDir",
+        reason: "not found",
+        value,
+      });
+    }
+    if (code === "EACCES" || code === "EPERM") {
+      throw new AdapterConfigInvalidError({
+        field: "claudeConfigDir",
+        reason: "unreadable",
+        value,
+      });
+    }
+    throw new AdapterConfigInvalidError({
+      field: "claudeConfigDir",
+      reason: `unreadable (${code ?? "unknown error"})`,
+      value,
+    });
+  }
+  if (!stat.isDirectory()) {
+    throw new AdapterConfigInvalidError({
+      field: "claudeConfigDir",
+      reason: "not a directory",
+      value,
+    });
+  }
+  try {
+    await fs.access(value, fsConstants.R_OK);
+  } catch {
+    throw new AdapterConfigInvalidError({
+      field: "claudeConfigDir",
+      reason: "unreadable",
+      value,
+    });
+  }
 }
 
 function isBedrockAuth(env: Record<string, string>): boolean {
@@ -268,6 +345,8 @@ async function buildClaudeRuntimeConfig(input: ClaudeExecutionInput): Promise<Cl
   for (const [key, value] of Object.entries(shapedEnvConfig)) {
     if (typeof value === "string") env[key] = value;
   }
+
+  await applyClaudeConfigDirOverride(env, config);
 
   if (!hasExplicitApiKey && authToken) {
     env.PAPERCLIP_API_KEY = authToken;

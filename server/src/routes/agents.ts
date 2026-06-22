@@ -1227,6 +1227,24 @@ export function agentRoutes(
     adapterType: string | null | undefined,
     adapterConfig: Record<string, unknown>,
   ) {
+    if (adapterType === "claude_local") {
+      const rawClaudeConfigDir = adapterConfig.claudeConfigDir;
+      if (rawClaudeConfigDir !== undefined && rawClaudeConfigDir !== null && rawClaudeConfigDir !== "") {
+        if (typeof rawClaudeConfigDir !== "string") {
+          throw unprocessable("Invalid claude_local adapterConfig: claudeConfigDir must be a string");
+        }
+        const trimmed = rawClaudeConfigDir.trim();
+        if (trimmed.length === 0) {
+          throw unprocessable("Invalid claude_local adapterConfig: claudeConfigDir must not be blank");
+        }
+        if (!path.isAbsolute(trimmed)) {
+          throw unprocessable(
+            `Invalid claude_local adapterConfig: claudeConfigDir must be an absolute path (got: ${trimmed})`,
+          );
+        }
+      }
+      return;
+    }
     if (adapterType !== "opencode_local") return;
     try {
       requireOpenCodeModelId(adapterConfig.model);
