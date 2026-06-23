@@ -32,6 +32,24 @@ export {
   fetchWithTimeout,
   claudeConfigDir,
 } from "./quota.js";
+export {
+  classifyPool,
+  groupAgentsByPool,
+  slidingBurstRate,
+  auth401SpikeAlert,
+  AUTH_401_WINDOW_MS,
+  AUTH_401_THRESHOLD,
+  BURST_WINDOW_MS,
+} from "./pool-quota.js";
+export type {
+  PoolKey,
+  PoolAgent,
+  PoolPartition,
+  BurstRun,
+  Auth401Event,
+  Auth401AlertOptions,
+  Auth401AlertResult,
+} from "./pool-quota.js";
 import type { AdapterSessionCodec } from "@paperclipai/adapter-utils";
 
 function readNonEmptyString(value: unknown): string | null {

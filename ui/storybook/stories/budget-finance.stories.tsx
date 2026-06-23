@@ -20,6 +20,7 @@ import { CodexSubscriptionPanel } from "@/components/CodexSubscriptionPanel";
 import { FinanceBillerCard } from "@/components/FinanceBillerCard";
 import { FinanceKindCard } from "@/components/FinanceKindCard";
 import { FinanceTimelineCard } from "@/components/FinanceTimelineCard";
+import { PoolQuotaPanel, type PoolQuotaReport } from "@/components/PoolQuotaPanel";
 import { ProviderQuotaCard } from "@/components/ProviderQuotaCard";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -772,3 +773,155 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const FullMatrix: Story = {};
+
+// ---------------------------------------------------------------------------
+// CMP-432 — per-pool quota panel stories (QA acceptance §5.x, 5 named stories).
+// Each scenario is a deterministic PoolQuotaReport so visual diffing in
+// Storybook is stable across runs, and so the QA procedure can drive each
+// scenario without touching the live Anthropic usage api.
+// ---------------------------------------------------------------------------
+
+const poolQuotaGeneratedAt = now.toISOString();
+
+const poolQuotaReportEmpty: PoolQuotaReport = {
+  poolA: {
+    agentCount: 0,
+    quota: null,
+    error: null,
+    burstRate: 0,
+    auth401: { active: false, fired: false, count: 0, windowMs: 15 * 60_000, threshold: 5 },
+  },
+  poolB: {
+    agentCount: 0,
+    quota: null,
+    error: null,
+    burstRate: 0,
+    auth401: { active: false, fired: false, count: 0, windowMs: 15 * 60_000, threshold: 5 },
+  },
+  unassigned: 0,
+  other: 0,
+  alert: { active: false, fired: [], pools: [], threshold: 0.8 },
+  generatedAt: poolQuotaGeneratedAt,
+};
+
+const poolQuotaReportHealthy: PoolQuotaReport = {
+  poolA: {
+    agentCount: 8,
+    quota: { utilization: 0.34, monthlyLimit: null, resetsAt: at(-180).toISOString(), source: "anthropic-oauth" },
+    error: null,
+    burstRate: 6,
+    auth401: { active: false, fired: false, count: 0, windowMs: 15 * 60_000, threshold: 5 },
+  },
+  poolB: {
+    agentCount: 13,
+    quota: { utilization: 0.48, monthlyLimit: null, resetsAt: at(-180).toISOString(), source: "anthropic-oauth" },
+    error: null,
+    burstRate: 11,
+    auth401: { active: false, fired: false, count: 1, windowMs: 15 * 60_000, threshold: 5 },
+  },
+  unassigned: 0,
+  other: 0,
+  alert: { active: false, fired: [], pools: [], threshold: 0.8 },
+  generatedAt: poolQuotaGeneratedAt,
+};
+
+const poolQuotaReport80Alert: PoolQuotaReport = {
+  poolA: {
+    agentCount: 8,
+    quota: { utilization: 0.81, monthlyLimit: null, resetsAt: at(-90).toISOString(), source: "anthropic-oauth" },
+    error: null,
+    burstRate: 9,
+    auth401: { active: false, fired: false, count: 2, windowMs: 15 * 60_000, threshold: 5 },
+  },
+  poolB: {
+    agentCount: 13,
+    quota: { utilization: 0.55, monthlyLimit: null, resetsAt: at(-90).toISOString(), source: "anthropic-oauth" },
+    error: null,
+    burstRate: 12,
+    auth401: { active: false, fired: false, count: 0, windowMs: 15 * 60_000, threshold: 5 },
+  },
+  unassigned: 0,
+  other: 0,
+  alert: {
+    active: true,
+    fired: [{ pool: "poolA", utilization: 0.81 }],
+    pools: [{ pool: "poolA", utilization: 0.81 }],
+    threshold: 0.8,
+  },
+  generatedAt: poolQuotaGeneratedAt,
+};
+
+const poolQuotaReport401Spike: PoolQuotaReport = {
+  poolA: {
+    agentCount: 8,
+    quota: { utilization: 0.3, monthlyLimit: null, resetsAt: at(-150).toISOString(), source: "anthropic-oauth" },
+    error: null,
+    burstRate: 4,
+    auth401: { active: false, fired: false, count: 1, windowMs: 15 * 60_000, threshold: 5 },
+  },
+  poolB: {
+    agentCount: 13,
+    quota: { utilization: 0.55, monthlyLimit: null, resetsAt: at(-150).toISOString(), source: "anthropic-oauth" },
+    error: null,
+    burstRate: 14,
+    auth401: { active: true, fired: true, count: 7, windowMs: 15 * 60_000, threshold: 5 },
+  },
+  unassigned: 0,
+  other: 0,
+  alert: { active: false, fired: [], pools: [], threshold: 0.8 },
+  generatedAt: poolQuotaGeneratedAt,
+};
+
+const poolQuotaReportMigrationUnassigned: PoolQuotaReport = {
+  poolA: {
+    agentCount: 4,
+    quota: { utilization: 0.18, monthlyLimit: null, resetsAt: at(-60).toISOString(), source: "anthropic-oauth" },
+    error: null,
+    burstRate: 2,
+    auth401: { active: false, fired: false, count: 0, windowMs: 15 * 60_000, threshold: 5 },
+  },
+  poolB: {
+    agentCount: 6,
+    quota: { utilization: 0.22, monthlyLimit: null, resetsAt: at(-60).toISOString(), source: "anthropic-oauth" },
+    error: null,
+    burstRate: 3,
+    auth401: { active: false, fired: false, count: 0, windowMs: 15 * 60_000, threshold: 5 },
+  },
+  unassigned: 7,
+  other: 2,
+  alert: { active: false, fired: [], pools: [], threshold: 0.8 },
+  generatedAt: poolQuotaGeneratedAt,
+};
+
+function PoolQuotaPanelHarness({ report }: { report: PoolQuotaReport }) {
+  return (
+    <div className="bg-background text-foreground p-6 max-w-3xl">
+      <PoolQuotaPanel report={report} />
+    </div>
+  );
+}
+
+export const PoolQuotaEmpty: Story = {
+  name: "PoolQuota — empty",
+  render: () => <PoolQuotaPanelHarness report={poolQuotaReportEmpty} />,
+};
+
+export const PoolQuotaHealthy: Story = {
+  name: "PoolQuota — healthy",
+  render: () => <PoolQuotaPanelHarness report={poolQuotaReportHealthy} />,
+};
+
+export const PoolQuota80Alert: Story = {
+  name: "PoolQuota — 80% alert",
+  render: () => <PoolQuotaPanelHarness report={poolQuotaReport80Alert} />,
+};
+
+export const PoolQuota401Spike: Story = {
+  name: "PoolQuota — 401 spike",
+  render: () => <PoolQuotaPanelHarness report={poolQuotaReport401Spike} />,
+};
+
+export const PoolQuotaMigrationUnassigned: Story = {
+  name: "PoolQuota — migration unassigned",
+  render: () => <PoolQuotaPanelHarness report={poolQuotaReportMigrationUnassigned} />,
+};

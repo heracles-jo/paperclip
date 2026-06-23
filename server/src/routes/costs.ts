@@ -22,6 +22,12 @@ import {
 } from "../services/index.js";
 import { assertBoard, assertCompanyAccess, getActorInfo } from "./authz.js";
 import { fetchAllQuotaWindows } from "../services/quota-windows.js";
+import {
+  buildPoolQuotaReport,
+  buildSyntheticPoolQuotaReport,
+  isPoolQuotaSyntheticEnabled,
+} from "../services/pool-quota-aggregator.js";
+import { buildPoolQuotaDeps } from "../services/pool-quota-route-deps.js";
 import { badRequest } from "../errors.js";
 import type { PluginWorkerManager } from "../services/plugin-worker-manager.js";
 
@@ -287,6 +293,26 @@ export function costRoutes(
     }
     const results = await fetchAllQuotaWindows();
     res.json(results);
+  });
+
+  router.get("/companies/:companyId/costs/pool-quota", async (req, res) => {
+    const companyId = req.params.companyId as string;
+    assertCompanyAccess(req, companyId);
+    assertBoard(req);
+    const company = await companies.getById(companyId);
+    if (!company) {
+      res.status(404).json({ error: "Company not found" });
+      return;
+    }
+    // §6: feature-flag-gated synthetic path for QA acceptance (§5.3 / §5.4).
+    // Refuses to short-circuit unless the env flag is set, so prod cannot
+    // accidentally render synthetic numbers.
+    if (isPoolQuotaSyntheticEnabled()) {
+      res.json(buildSyntheticPoolQuotaReport());
+      return;
+    }
+    const report = await buildPoolQuotaReport(companyId, buildPoolQuotaDeps({ db, agents }));
+    res.json(report);
   });
 
   router.get("/companies/:companyId/budgets/overview", async (req, res) => {
